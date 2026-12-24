@@ -45,6 +45,9 @@ label{display:block;margin:12px 0;font-size:13px;color:var(--mute)}label input{m
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .red{color:#ff6961}
 #msg{min-height:20px;margin-top:8px;text-align:center}
+.orb{width:130px;height:130px;margin:18px auto;border-radius:50%;background:radial-gradient(#30d158aa,#30d15822);animation:breathe 10s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(.55)}40%{transform:scale(1)}}
+.center{text-align:center}#left{font-size:40px;font-weight:300}
 </style>
 </head>
 <body>
@@ -55,6 +58,7 @@ label{display:block;margin:12px 0;font-size:13px;color:var(--mute)}label input{m
   <div class="mute">Total saved</div><div id="total"></div>
   <div class="clock"><span><b id="d">0</b><small>days</small></span><span><b id="h">00</b><small>hours</small></span><span><b id="m">00</b><small>min</small></span><span><b id="s">00</b><small>sec</small></span></div>
   <p id="cheer" class="mute"></p>
+  <div class="grid2"><button id="crave">I’m craving</button><button id="smoked" class="red">I smoked</button></div>
  </section>
  <div class="tiles"><div class="card"><small>Saved today</small><b id="today"></b></div><div class="card"><small>Average per logged day</small><b id="avg"></b></div></div>
  <form class="card" id="log">
@@ -70,6 +74,8 @@ label{display:block;margin:12px 0;font-size:13px;color:var(--mute)}label input{m
 <div class="col">
  <section class="card"><div class="row"><h2>Progress</h2><div class="pills" id="modes"><button data-m="day">Daily</button><button data-m="sum">Total</button></div></div><div id="chart"></div></section>
  <section class="card"><h2>Milestones</h2><div class="badges" id="badges"></div></section>
+ <section class="card"><h2>Insights</h2><div id="stats"></div></section>
+ <section class="card"><h2>Slips</h2><div id="slips"></div></section>
  <section class="card"><h2>History</h2><div id="list"></div></section>
 </div>
 </main>
@@ -83,15 +89,34 @@ label{display:block;margin:12px 0;font-size:13px;color:var(--mute)}label input{m
  <input type="file" id="file" accept=".json,application/json" hidden>
  <p id="setMsg" class="mute" role="status"></p>
 </dialog>
+<dialog id="slip" aria-label="Log a slip">
+ <div class="row"><h2>It happens</h2><button class="x">Cancel</button></div>
+ <p class="mute">One slip doesn’t erase your progress. Your savings and best streak are kept.</p>
+ <label>When<input type="datetime-local" id="slipAt"></label>
+ <label>Cigarettes<input type="number" id="slipN" min="1" step="1" inputmode="numeric"></label>
+ <label>What triggered it?<input id="slipWhy" list="why" maxlength="60" placeholder="Craving, stress, social…"></label>
+ <datalist id="why"><option>Craving<option>Stress<option>Social<option>Routine</datalist>
+ <button class="pri" id="slipSave">Log it and restart streak</button>
+</dialog>
+<dialog id="urge" class="center" aria-label="Craving timer">
+ <div class="row"><h2>Ride it out</h2><button class="x">Close</button></div>
+ <div class="orb"></div><div id="left">3:00</div>
+ <p class="mute">Breathe in as the circle grows, out as it shrinks. Sip water or take a short walk.</p>
+ <div class="pills" id="urgeWhy" style="justify-content:center"><button>Craving</button><button>Stress</button><button>Social</button><button>Routine</button></div>
+ <button class="pri" id="beat">I beat it</button>
+</dialog>
 <script>
 const KEY='smokefree.v1', $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const day=(t=new Date())=>`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const fresh=()=>({start:Date.now(),spend:100,cur:'₹',targets:[1000,5000,10000],entries:[]});
+const fresh=()=>({start:Date.now(),spend:100,cur:'₹',targets:[1000,5000,10000],entries:[],slips:[],cravings:[],best:0});
 function clean(o){
  if(!o||!Array.isArray(o.entries)||!Number.isFinite(o.start))throw Error('bad');
- return{start:o.start,spend:Math.max(0,+o.spend||0),cur:String(o.cur||'₹').slice(0,4),
+ const list=a=>(Array.isArray(a)?a:[]).filter(e=>e&&Number.isFinite(e.at));
+ return{best:Math.max(0,+o.best||0),cravings:list(o.cravings).map(c=>({at:c.at,tag:String(c.tag||'')})),
+ slips:list(o.slips).map(c=>({at:c.at,n:Math.max(1,+c.n||1),tag:String(c.tag||''),prev:Number.isFinite(c.prev)?c.prev:o.start,best:+c.best||0})),
+ start:o.start,spend:Math.max(0,+o.spend||0),cur:String(o.cur||'₹').slice(0,4),
  targets:(Array.isArray(o.targets)?o.targets:[]).map(Number).filter(n=>n>0),
  entries:o.entries.filter(e=>e&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&e.amt>=0&&isFinite(e.amt)).map(e=>({id:String(e.id||Math.random()),date:e.date,amt:+e.amt,tag:String(e.tag||''),note:String(e.note||'')}))};
 }
@@ -109,7 +134,7 @@ function tick(){
  $('d').textContent=Math.floor(s/86400);$('h').textContent=pad(Math.floor(s/3600)%24);
  $('m').textContent=pad(Math.floor(s/60)%60);$('s').textContent=pad(s%60);
  const d=s/86400;
- $('cheer').textContent=S.start>Date.now()?'Your quit time is coming up. You’ve got this.':d<1?'The first day counts. Take it one craving at a time.':d<7?'You’re building momentum. Keep going.':d<30?'Over a week smoke-free. That took real effort.':'This is becoming who you are.';
+ $('cheer').textContent=S.slips.length&&d<1&&S.start<=Date.now()?'Fresh start. You’ve done this before, and you can do it again.':S.start>Date.now()?'Your quit time is coming up. You’ve got this.':d<1?'The first day counts. Take it one craving at a time.':d<7?'You’re building momentum. Keep going.':d<30?'Over a week smoke-free. That took real effort.':'This is becoming who you are.';
  const hrs=s/3600,total=sum(S.entries);
  const html=[[24,'24 hours'],[72,'72 hours'],[168,'7 days'],[720,'30 days'],[2160,'90 days'],[8760,'1 year']].map(([h,n])=>[hrs>=h,n])
   .concat(S.targets.map(t=>[total>=t,money(t)+' saved']))
@@ -135,8 +160,34 @@ function render(){
  $('fill').textContent='Use daily spend '+money(S.spend);
  $('tags').innerHTML=['Craving','Stress','Social','Routine'].map(t=>`<button type="button" class="${t===tag?'on':''}" data-t="${t}">${t}</button>`).join('');
  $('list').innerHTML=[...E].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="item"><div><b>${esc(money(e.amt))}</b><br><small>${e.date} ${esc(e.tag)} ${esc(e.note)}</small></div><button data-e="${esc(e.id)}">Edit</button><button class="red" data-x="${esc(e.id)}">Delete</button></div>`).join('')||'<p class="mute">No entries yet. Log today’s savings to start your history.</p>';
- chart();tick();
+ chart();tick();insights();
 }
+const span=ms=>{const h=Math.floor(Math.max(0,ms)/36e5);return h<24?h+'h':Math.floor(h/24)+'d '+h%24+'h'};
+const when=t=>new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+function insights(){
+ const week=Date.now()-6048e5,count={};
+ [...S.slips,...S.cravings].forEach(e=>{if(e.tag){const k=e.tag.trim().toLowerCase();count[k]=(count[k]||0)+1}});
+ const top=Object.entries(count).sort((a,b)=>b[1]-a[1])[0];
+ $('stats').innerHTML=[['Best streak',span(Math.max(S.best,Date.now()-S.start))],['Cravings beaten',S.cravings.length],['Cigarettes in last 7 days',S.slips.filter(e=>e.at>week).reduce((t,e)=>t+e.n,0)],['Top trigger',top?top[0]:'None yet']]
+  .map(([k,v])=>`<div class="item"><div class="mute">${k}</div><b>${esc(v)}</b></div>`).join('');
+ $('slips').innerHTML=S.slips.map((e,i)=>`<div class="item"><div><b>${e.n} smoked</b><br><small>${esc(when(e.at))} ${esc(e.tag)}</small></div>${i===S.slips.length-1?'<button id="undo">Undo</button>':''}</div>`).reverse().join('')||'<p class="mute">No slips logged.</p>';
+}
+const local=t=>{const d=new Date(t);return day(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
+document.querySelectorAll('.x').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('smoked').onclick=()=>{$('slipAt').value=local(Date.now());$('slipAt').max=local(Date.now());$('slipN').value=1;$('slipWhy').value='';$('slip').showModal()};
+$('slipSave').onclick=()=>{
+ const at=Math.min(Date.now(),new Date($('slipAt').value).getTime()||Date.now());
+ S.slips.push({at,n:Math.max(1,Math.round(+$('slipN').value)||1),tag:$('slipWhy').value.trim(),prev:S.start,best:S.best});
+ if(at>S.start){S.best=Math.max(S.best,at-S.start);S.start=at}
+ persist();$('slip').close();render();
+};
+$('slips').onclick=e=>{if(e.target.id!=='undo'||!armed(e.target,'Confirm'))return;const x=S.slips.pop();S.start=x.prev;S.best=x.best;persist();render()};
+let end=0,why='';
+$('crave').onclick=()=>{end=Date.now()+180000;why='';$('left').textContent='3:00';[...$('urgeWhy').children].forEach(b=>b.className='');$('urge').showModal()};
+$('urgeWhy').onclick=e=>{if(e.target.tagName!=='BUTTON')return;why=e.target.textContent;[...$('urgeWhy').children].forEach(b=>b.className=b===e.target?'on':'')};
+$('beat').onclick=()=>{S.cravings.push({at:Date.now(),tag:why});persist();$('urge').close();render()};
+setInterval(()=>{if(!$('urge').open)return;const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('left').textContent=s?Math.floor(s/60)+':'+pad(s%60):'You made it'},250);
+
 function resetForm(){editing=null;tag='';$('log').reset();$('date').value=day();$('date').max=day();$('formTitle').textContent='Log savings';$('cancel').hidden=true}
 // Two taps to confirm destructive actions
 function armed(b,label){if(b.dataset.armed)return true;const old=b.textContent;b.dataset.armed=1;b.textContent=label;setTimeout(()=>{delete b.dataset.armed;b.textContent=old},3000);return false}
