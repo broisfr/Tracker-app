@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smoke-Free</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<meta name="claude:search" content="A dark, iOS-style smoke-free tracker. It shows a live quit timer, logs money saved each day, charts savings and unlocks milestones. A quit smoking streak and savings counter.">
+<style>
+:root{color-scheme:dark;--mint:#30d158;--mute:#98989f;--card:rgba(28,28,30,.72);--line:rgba(255,255,255,.1);--fill:rgba(118,118,128,.24);box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(90% 40% at 50% 0,#0d2416,#000 70%) #000;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;font-variant-numeric:tabular-nums;min-height:100vh}
+main{max-width:940px;margin:auto;padding:16px;display:grid;gap:14px}
+@media(min-width:760px){main{grid-template-columns:1fr 1fr;align-items:start}header{grid-column:1/-1}}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:28px;letter-spacing:-.02em}h2{font-size:17px;margin-bottom:10px}
+.col{display:grid;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:18px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.hero{text-align:center;padding:26px 14px}
+#total{font-size:clamp(46px,14vw,68px);font-weight:700;letter-spacing:-.04em;color:var(--mint);overflow-wrap:anywhere}
+.mute,small{color:var(--mute);font-size:13px}
+.clock{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0 10px;border-top:1px solid var(--line);padding-top:16px}
+.clock b{display:block;font-size:30px;font-weight:300}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px}.tiles b{display:block;font-size:24px;overflow-wrap:anywhere}
+button,input{font:inherit;color:#fff;border:0;border-radius:14px;background:var(--fill);padding:12px 14px;min-height:44px}
+button{cursor:pointer;transition:transform .35s cubic-bezier(.3,1.8,.5,1),background .2s}button:active{transform:scale(.95)}
+input{width:100%;min-width:0}:focus-visible{outline:2px solid var(--mint)}
+.pri{background:var(--mint);color:#00210b;font-weight:600;width:100%;margin-top:10px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.pills button{border-radius:99px;font-size:14px;padding:6px 14px;min-height:36px}
+.pills .on{background:var(--mint);color:#00210b}
+.item{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.item div{flex:1;min-width:0;overflow-wrap:anywhere}
+.item button{font-size:13px;padding:6px 10px}
+.badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.badge{border:1px solid var(--line);border-radius:16px;padding:10px 6px;text-align:center;color:var(--mute);font-size:13px}
+.badge.on{color:var(--mint);border-color:var(--mint);background:rgba(48,209,88,.12)}
+svg{width:100%;display:block}
+dialog{color:#fff;background:rgba(28,28,30,.92);border:1px solid var(--line);border-radius:28px 28px 0 0;width:100%;max-width:520px;max-height:88%;margin:auto auto 0;padding:20px 20px calc(24px + env(safe-area-inset-bottom,0px));backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px)}
+dialog[open]{animation:up .45s cubic-bezier(.2,1.2,.4,1)}dialog::backdrop{background:rgba(0,0,0,.6)}
+@keyframes up{from{transform:translateY(100%)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+label{display:block;margin:12px 0;font-size:13px;color:var(--mute)}label input{margin-top:4px;font-size:16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.red{color:#ff6961}
+#msg{min-height:20px;margin-top:8px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Smoke-free</h1><button id="openSet">Settings</button></header>
+<div class="col">
+ <section class="card hero">
+  <div class="mute">Total saved</div><div id="total"></div>
+  <div class="clock"><span><b id="d">0</b><small>days</small></span><span><b id="h">00</b><small>hours</small></span><span><b id="m">00</b><small>min</small></span><span><b id="s">00</b><small>sec</small></span></div>
+  <p id="cheer" class="mute"></p>
+ </section>
+ <div class="tiles"><div class="card"><small>Saved today</small><b id="today"></b></div><div class="card"><small>Average per logged day</small><b id="avg"></b></div></div>
+ <form class="card" id="log">
+  <h2 id="formTitle">Log savings</h2>
+  <div class="row"><input id="amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Amount saved" aria-label="Amount saved" required><input id="date" type="date" aria-label="Date" required></div>
+  <div class="pills" id="tags"></div>
+  <input id="note" maxlength="120" placeholder="Note (optional)" aria-label="Note">
+  <div class="pills"><button type="button" id="fill"></button><button type="button" id="cancel" hidden>Cancel edit</button></div>
+  <button class="pri" id="save">Save entry</button>
+  <p id="msg" class="mute" role="status"></p>
+ </form>
+</div>
+<div class="col">
+ <section class="card"><div class="row"><h2>Progress</h2><div class="pills" id="modes"><button data-m="day">Daily</button><button data-m="sum">Total</button></div></div><div id="chart"></div></section>
+ <section class="card"><h2>Milestones</h2><div class="badges" id="badges"></div></section>
+ <section class="card"><h2>History</h2><div id="list"></div></section>
+</div>
+</main>
+<dialog id="sheet" aria-label="Settings">
+ <div class="row"><h2>Settings</h2><button id="done">Done</button></div>
+ <label>Quit date and time<input type="datetime-local" id="start"></label>
+ <label>Usual daily smoking spend<input type="number" id="spend" min="0" step="0.01" inputmode="decimal"></label>
+ <label>Currency symbol<input id="cur" maxlength="4"></label>
+ <label>Savings targets (comma separated)<input id="targets"></label>
+ <div class="grid2"><button id="exp">Export JSON</button><button id="imp">Import JSON</button><button id="copy">Copy backup</button><button id="reset" class="red">Reset data</button></div>
+ <input type="file" id="file" accept=".json,application/json" hidden>
+ <p id="setMsg" class="mute" role="status"></p>
+</dialog>
+<script>
+const KEY='smokefree.v1', $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const day=(t=new Date())=>`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fresh=()=>({start:Date.now(),spend:100,cur:'₹',targets:[1000,5000,10000],entries:[]});
+function clean(o){
+ if(!o||!Array.isArray(o.entries)||!Number.isFinite(o.start))throw Error('bad');
+ return{start:o.start,spend:Math.max(0,+o.spend||0),cur:String(o.cur||'₹').slice(0,4),
+ targets:(Array.isArray(o.targets)?o.targets:[]).map(Number).filter(n=>n>0),
+ entries:o.entries.filter(e=>e&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&e.amt>=0&&isFinite(e.amt)).map(e=>({id:String(e.id||Math.random()),date:e.date,amt:+e.amt,tag:String(e.tag||''),note:String(e.note||'')}))};
+}
+let S=fresh(),locked=false,raw=null,tag='',editing=null,mode='day';
+try{raw=localStorage.getItem(KEY);if(raw)S=clean(JSON.parse(raw))}catch(e){locked=true}
+function persist(){
+ if(!locked)try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){}
+ $('msg').textContent='Could not save on this device. Export a backup from Settings.';return false;
+}
+const money=n=>S.cur+n.toLocaleString(undefined,{maximumFractionDigits:2});
+const sum=a=>a.reduce((t,e)=>t+e.amt,0);
+
+function tick(){
+ let s=Math.max(0,Math.floor((Date.now()-S.start)/1000));
+ $('d').textContent=Math.floor(s/86400);$('h').textContent=pad(Math.floor(s/3600)%24);
+ $('m').textContent=pad(Math.floor(s/60)%60);$('s').textContent=pad(s%60);
+ const d=s/86400;
+ $('cheer').textContent=S.start>Date.now()?'Your quit time is coming up. You’ve got this.':d<1?'The first day counts. Take it one craving at a time.':d<7?'You’re building momentum. Keep going.':d<30?'Over a week smoke-free. That took real effort.':'This is becoming who you are.';
+ const hrs=s/3600,total=sum(S.entries);
+ const html=[[24,'24 hours'],[72,'72 hours'],[168,'7 days'],[720,'30 days'],[2160,'90 days'],[8760,'1 year']].map(([h,n])=>[hrs>=h,n])
+  .concat(S.targets.map(t=>[total>=t,money(t)+' saved']))
+  .map(([on,n])=>`<div class="badge ${on?'on':''}">${on?'✓ ':''}${esc(n)}</div>`).join('');
+ if($('badges').innerHTML!==html)$('badges').innerHTML=html;
+}
+function chart(){
+ const days=[...Array(14)].map((_,i)=>{const t=new Date();t.setDate(t.getDate()-13+i);return day(t)});
+ const v=days.map(k=>sum(S.entries.filter(e=>mode==='day'?e.date===k:e.date<=k)));
+ const max=Math.max(...v,1),x=i=>12+i*24,y=n=>130-n/max*115;
+ let g=[0,.5,1].map(f=>`<path d="M0 ${y(f*max)}H336" stroke="#ffffff18"/>`).join('');
+ if(mode==='day')g+=v.map((n,i)=>n?`<rect x="${x(i)-6}" y="${y(n)}" width="12" height="${130-y(n)}" rx="5" fill="#30d158"/>`:'').join('');
+ else{const p=v.map((n,i)=>i?`C${x(i)-12} ${y(v[i-1])} ${x(i)-12} ${y(n)} ${x(i)} ${y(n)}`:`M${x(0)} ${y(n)}`).join('');
+  g+=`<path d="${p}V130H12Z" fill="#30d15826"/><path d="${p}" fill="none" stroke="#30d158" stroke-width="3"/>`}
+ $('chart').innerHTML=`<svg viewBox="0 0 336 135" role="img" aria-label="Savings, last 14 days">${g}</svg><div class="row"><small>14 days ago</small><small>Peak ${esc(money(Math.max(...v)))}</small><small>Today</small></div>`;
+ [...$('modes').children].forEach(b=>b.className=b.dataset.m===mode?'on':'');
+}
+function render(){
+ const E=S.entries,n=new Set(E.map(e=>e.date)).size;
+ $('total').textContent=money(sum(E));
+ $('today').textContent=money(sum(E.filter(e=>e.date===day())));
+ $('avg').textContent=money(n?sum(E)/n:0);
+ $('fill').textContent='Use daily spend '+money(S.spend);
+ $('tags').innerHTML=['Craving','Stress','Social','Routine'].map(t=>`<button type="button" class="${t===tag?'on':''}" data-t="${t}">${t}</button>`).join('');
+ $('list').innerHTML=[...E].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="item"><div><b>${esc(money(e.amt))}</b><br><small>${e.date} ${esc(e.tag)} ${esc(e.note)}</small></div><button data-e="${esc(e.id)}">Edit</button><button class="red" data-x="${esc(e.id)}">Delete</button></div>`).join('')||'<p class="mute">No entries yet. Log today’s savings to start your history.</p>';
+ chart();tick();
+}
+function resetForm(){editing=null;tag='';$('log').reset();$('date').value=day();$('date').max=day();$('formTitle').textContent='Log savings';$('cancel').hidden=true}
+// Two taps to confirm destructive actions
+function armed(b,label){if(b.dataset.armed)return true;const old=b.textContent;b.dataset.armed=1;b.textContent=label;setTimeout(()=>{delete b.dataset.armed;b.textContent=old},3000);return false}
+
+$('log').onsubmit=ev=>{ev.preventDefault();
+ const e={id:editing||String(Date.now()),date:$('date').value,amt:+$('amt').value,tag,note:$('note').value.trim()};
+ S.entries=S.entries.filter(x=>x.id!==e.id).concat(e);
+ const ok=persist();resetForm();render();if(ok)$('msg').textContent='Saved. Nice work.';
+};
+$('tags').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tag=tag===t?'':t;[...$('tags').children].forEach(b=>b.className=b.dataset.t===tag?'on':'')};
+$('fill').onclick=()=>$('amt').value=S.spend;
+$('cancel').onclick=()=>{resetForm();render()};
+$('list').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.x){if(!armed(b,'Confirm'))return;S.entries=S.entries.filter(e=>e.id!==b.dataset.x);persist();if(editing===b.dataset.x)resetForm();render();return}
+ const e=S.entries.find(e=>e.id===b.dataset.e);editing=e.id;tag=e.tag;
+ $('amt').value=e.amt;$('date').value=e.date;$('note').value=e.note;$('formTitle').textContent='Edit entry';$('cancel').hidden=false;render();$('log').scrollIntoView({behavior:'smooth'});
+};
+$('modes').onclick=e=>{if(e.target.dataset.m){mode=e.target.dataset.m;chart()}};
+function fillSettings(){const t=new Date(S.start);$('start').value=day(t)+'T'+pad(t.getHours())+':'+pad(t.getMinutes());$('spend').value=S.spend;$('cur').value=S.cur;$('targets').value=S.targets.join(', ')}
+$('openSet').onclick=()=>{fillSettings();$('setMsg').textContent='';$('sheet').showModal()};
+$('done').onclick=()=>$('sheet').close();
+const update=()=>{persist();render()};
+$('start').onchange=()=>{const t=new Date($('start').value).getTime();if(t){S.start=t;update()}};
+$('spend').onchange=()=>{S.spend=Math.max(0,+$('spend').value||0);update()};
+$('cur').onchange=()=>{S.cur=$('cur').value.trim()||'₹';update()};
+$('targets').onchange=()=>{S.targets=$('targets').value.split(',').map(Number).filter(n=>n>0);update()};
+
+const backup=()=>locked&&raw?raw:JSON.stringify(S,null,2);
+let dl=null;
+if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>dl=d).catch(()=>{});
+$('exp').onclick=async()=>{
+ const filename=`smoke-free-${day()}.json`;
+ try{
+  if(dl)await dl.save({filename,data:backup()});
+  else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backup()],{type:'application/json'}));a.download=filename;a.click()}
+  else{$('setMsg').textContent='Downloads aren’t available here. Use Copy backup.';return}
+  $('setMsg').textContent='Backup exported.';
+ }catch(e){$('setMsg').textContent='Export didn’t finish. Try Copy backup.'}
+};
+$('copy').onclick=()=>navigator.clipboard.writeText(backup()).then(()=>$('setMsg').textContent='Copied. Paste it into Notes and keep it safe.',()=>$('setMsg').textContent='Copy was blocked. Use Export JSON.');
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+ try{S=clean(JSON.parse(await $('file').files[0].text()));locked=false;const ok=persist();fillSettings();resetForm();render();$('setMsg').textContent=ok?'Backup imported.':'Loaded, but this device could not save it.'}
+ catch(e){$('setMsg').textContent='That file isn’t a Smoke-Free backup.'}
+ $('file').value='';
+};
+$('reset').onclick=()=>{if(!armed($('reset'),'Tap again to erase'))return;S=fresh();locked=false;persist();fillSettings();resetForm();render();$('setMsg').textContent='All data erased.'};
+
+navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
+resetForm();
+if(!raw&&!locked)persist();
+render();
+if(locked)$('msg').textContent='Saved data couldn’t be read, so nothing will be overwritten. Export it from Settings.';
+let last=day();
+setInterval(()=>{tick();if(day()!==last){last=day();resetForm();render()}},1000);
+</script>
+</body>
+</html>
