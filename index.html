@@ -86,7 +86,7 @@ label{display:block;margin:12px 0;font-size:13px;color:var(--mute)}label input{m
  <p class="mute">One slip doesn’t erase your progress. Your savings and best streak are kept.</p>
  <label>When<input type="datetime-local" id="slipAt"></label>
  <label>Cigarettes<input type="number" id="slipN" min="1" step="1" inputmode="numeric"></label>
- <label>Money spent<input type="number" id="slipCost" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+ <label>Total you paid for these<input type="number" id="slipCost" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
  <label>What triggered it?<input id="slipWhy" list="why" maxlength="60" placeholder="Craving, stress, social…"></label>
  <datalist id="why"><option>Craving<option>Stress<option>Social<option>Routine</datalist>
  <button class="pri" id="slipSave">Log it and restart streak</button>
@@ -108,7 +108,7 @@ function clean(o){
  if(!o||!Array.isArray(o.entries)||!Number.isFinite(o.start))throw Error('bad');
  const list=a=>(Array.isArray(a)?a:[]).filter(e=>e&&Number.isFinite(e.at));
  return{daily:Math.round(+o.daily)>0?Math.round(+o.daily):3,price:+o.price>0?+o.price:25,perDay:Number.isFinite(o.perDay)?Math.max(0,o.perDay):10,best:Math.max(0,+o.best||0),cravings:list(o.cravings).map(c=>({at:c.at,tag:String(c.tag||'')})),
- slips:list(o.slips).map(c=>({at:c.at,n:Math.max(1,+c.n||1),cost:Math.max(0,+c.cost||0),tag:String(c.tag||''),prev:Number.isFinite(c.prev)?c.prev:o.start,best:+c.best||0})),
+ slips:list(o.slips).map(c=>({at:c.at,n:Math.max(1,+c.n||1),cost:Math.max(0,+c.cost||0),own:!!c.own,tag:String(c.tag||''),prev:Number.isFinite(c.prev)?c.prev:o.start,best:+c.best||0})),
  start:o.start,spend:Math.max(0,+o.spend||0),cur:String(o.cur||'₹').slice(0,4),
  targets:(Array.isArray(o.targets)?o.targets:[]).map(Number).filter(n=>n>0),
  entries:o.entries.filter(e=>e&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&e.amt>=0&&isFinite(e.amt)).map(e=>({id:String(e.id||Math.random()),date:e.date,amt:+e.amt,tag:String(e.tag||''),note:String(e.note||'')}))};
@@ -128,7 +128,7 @@ function tick(){
  $('m').textContent=pad(Math.floor(s/60)%60);$('s').textContent=pad(s%60);
  const d=s/86400;
  $('cheer').textContent=S.slips.length&&d<1&&S.start<=Date.now()?'Fresh start. You’ve done this before, and you can do it again.':S.start>Date.now()?'Your quit time is coming up. You’ve got this.':d<1?'The first day counts. Take it one craving at a time.':d<7?'You’re building momentum. Keep going.':d<30?'Over a week smoke-free. That took real effort.':'This is becoming who you are.';
- const hrs=s/3600,D=daily(),total=sum(D.filter(x=>x.done));
+ const hrs=s/3600,D=daily(),total=sum(D);
  if(stamp(D)!==sig){render();return}
  const html=[[24,'24 hours'],[72,'72 hours'],[168,'7 days'],[720,'30 days'],[2160,'90 days'],[8760,'1 year']].map(([h,n])=>[hrs>=h,n])
   .concat(S.targets.map(t=>[total>=t,money(t)+' saved']))
@@ -152,8 +152,10 @@ function daily(){
  while(t.getTime()<=now){
   const k=day(t),a=t.getTime();t.setDate(t.getDate()+1);const b=t.getTime();
   const parts=Math.max(0,Math.min(S.daily,Math.floor((Math.min(now,b)-Math.max(a,from))/((b-a)/S.daily)+1e-9)));
-  const n=S.slips.filter(e=>day(new Date(e.at))===k).reduce((x,e)=>x+e.n,0),cigs=Math.max(0,parts-n);
-  out.push({date:k,cigs,amt:cigs*S.price,done:b<=now});
+  const hit=S.slips.filter(e=>day(new Date(e.at))===k),n=hit.reduce((x,e)=>x+e.n,0),
+   // Older slips logged without a price count at the usual price
+   spent=hit.reduce((x,e)=>x+(e.own||e.cost?e.cost:e.n*S.price),0),cigs=Math.max(0,parts-n);
+  out.push({date:k,cigs,amt:Math.max(0,parts*S.price-spent),done:b<=now});
  }
  return out;
 }
@@ -161,9 +163,9 @@ let sig='';
 const stamp=D=>D.length+':'+D.map(x=>x.cigs+'/'+x.done).join();
 function render(){
  const D=daily(),done=D.filter(x=>x.done),now=D.find(x=>!x.done)||{cigs:0,amt:0};sig=stamp(D);
- $('total').textContent=money(sum(done));
- $('avoided').textContent=done.reduce((t,x)=>t+x.cigs,0).toLocaleString();
- $('pending').textContent=`Today so far: ${now.cigs} avoided · ${money(now.amt)} (added at midnight)`;
+ $('total').textContent=money(sum(D));
+ $('avoided').textContent=D.reduce((t,x)=>t+x.cigs,0).toLocaleString();
+ $('pending').textContent=`Today so far: ${now.cigs} avoided · ${money(now.amt)} (included above)`;
  $('today').textContent=money(now.amt);
  $('avg').textContent=money(done.length?sum(done)/done.length:0);
  chart();tick();insights();extras();
@@ -180,10 +182,11 @@ function insights(){
 }
 const local=t=>{const d=new Date(t);return day(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
 document.querySelectorAll('.x').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-$('smoked').onclick=()=>{$('slipAt').value=local(Date.now());$('slipAt').max=local(Date.now());$('slipN').value=1;$('slipCost').value='';$('slipWhy').value='';$('slip').showModal()};
+$('smoked').onclick=()=>{$('slipAt').value=local(Date.now());$('slipAt').max=local(Date.now());$('slipN').value=1;$('slipCost').value=S.price;$('slipWhy').value='';$('slip').showModal()};
+$('slipN').oninput=()=>$('slipCost').value=(+$('slipN').value||0)*S.price;
 $('slipSave').onclick=()=>{
  const at=Math.min(Date.now(),new Date($('slipAt').value).getTime()||Date.now());
- S.slips.push({at,cost:Math.max(0,+$('slipCost').value||0),n:Math.max(1,Math.round(+$('slipN').value)||1),tag:$('slipWhy').value.trim(),prev:S.start,best:S.best});
+ S.slips.push({at,own:true,cost:Math.max(0,+$('slipCost').value||0),n:Math.max(1,Math.round(+$('slipN').value)||1),tag:$('slipWhy').value.trim(),prev:S.start,best:S.best});
  if(at>S.start){S.best=Math.max(S.best,at-S.start);S.start=at}
  persist();$('slip').close();render();
 };
